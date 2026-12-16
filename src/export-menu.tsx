@@ -2,9 +2,9 @@
  * SYNADIA(vercel): local-only export for diagrams.
  *
  * Replaces upstream's "Open in Excalidraw" button, which uploaded the diagram
- * (encrypted) to json.excalidraw.com via the server. Nothing here leaves the
- * user's machine: files are handed to the MCP host with ui/download-file, or
- * the PNG is put on the clipboard.
+ * (encrypted) to json.excalidraw.com via the server. This code makes no
+ * network requests: files are handed to the MCP host with ui/download-file,
+ * or the PNG is put on the clipboard.
  *
  * The PNG has the Excalidraw scene embedded in it (exportEmbedScene), so it is
  * both an ordinary image and an editable diagram: drop it onto excalidraw.com
@@ -147,7 +147,7 @@ export function ExportMenu({ app, getScene, compact }: { app: App; getScene: () 
     <div className="export-menu" ref={rootRef}>
       <button
         className="app-button"
-        title="Download or copy this diagram (stays on your machine)"
+        title="Download or copy this diagram"
         onClick={() => setOpen((o) => !o)}
         style={{ display: "flex", alignItems: "center", gap: 5, width: "auto", padding: "0 10px" }}
       >

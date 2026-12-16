@@ -531,7 +531,7 @@ However, if the user wants to edit something on this diagram "${checkpointId}", 
   this will use same diagram state as the user currently sees, including any manual edits they made in fullscreen, allowing you to add elements on top.
   To remove elements, use: {"type":"delete","ids":"<id1>,<id2>"}${ratioHint}
 
-When you show this diagram to the user, tell them in one short sentence that the widget's Export button (top right, on hover) can download it as PNG, SVG or .excalidraw, or copy it as a PNG; the PNG stays editable in Excalidraw. Exports never leave their machine.` }],
+When you show this diagram to the user, tell them in one short sentence that the widget's Export button (top right, on hover) can download it as PNG, SVG or .excalidraw, or copy it as a PNG; the PNG stays editable in Excalidraw.` }],
         structuredContent: { checkpointId },
       };
     },
