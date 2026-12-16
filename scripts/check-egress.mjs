@@ -16,6 +16,8 @@
 //   4. Behaviour: start the built server in-process, list its tools and read
 //      the widget resource, and check the tool set and the CSP the host will
 //      enforce — no domains when no origin is known, only our origin when it is.
+//      Also checks the widget URI is versioned by build and that the old
+//      unversioned URI still serves the current widget.
 //
 // If an upstream merge trips this, fix the merge — do not widen the allowlist
 // without a reason written next to the entry.
@@ -115,6 +117,14 @@ async function readWidget(origin) {
   const { tools } = await client.listTools();
   const { resources } = await client.listResources();
   const res = await client.readResource({ uri: resources[0].uri });
+  // Widget URI is versioned by build so hosts don't keep a stale copy, and
+  // the unversioned upstream URI still resolves for diagrams in older chats.
+  const toolUri = tools.find((t) => t.name === "create_view")?._meta?.ui?.resourceUri;
+  if (resources.length !== 1) fail(`server: expected exactly 1 listed resource, got ${resources.length}`);
+  if (!/^ui:\/\/excalidraw\/mcp-app-[0-9a-f]{12}\.html$/.test(resources[0].uri)) fail(`server: widget URI is not build-versioned: ${resources[0].uri}`);
+  if (toolUri !== resources[0].uri) fail(`server: create_view points at ${toolUri}, listed widget is ${resources[0].uri}`);
+  const legacy = await client.readResource({ uri: "ui://excalidraw/mcp-app.html" });
+  if (legacy.contents[0].text !== res.contents[0].text) fail("server: unversioned widget URI does not serve the current widget");
   await client.close();
   await server.close();
   return { tools: tools.map((t) => t.name).sort(), content: res.contents[0] };

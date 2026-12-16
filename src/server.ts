@@ -1,8 +1,9 @@
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult, ReadResourceResult } from "@modelcontextprotocol/sdk/types.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod/v4";
 import type { CheckpointStore } from "./checkpoint-store.js";
@@ -425,8 +426,33 @@ function assetOrigin(): string | undefined {
   }
 }
 
+/**
+ * SYNADIA(vercel): version the widget's resource URI by build.
+ *
+ * MCP hosts (Claude included) cache a UI resource by its URI. Upstream uses
+ * the fixed ui://excalidraw/mcp-app.html, so after a deploy hosts can keep
+ * showing the old widget. Putting a hash of the built HTML in the URI makes
+ * every build a new URI, so hosts fetch it. Older URIs, including the
+ * unversioned one, still resolve (to the current widget) so diagrams in
+ * earlier chats keep rendering.
+ */
+const WIDGET_URI_PREFIX = "ui://excalidraw/mcp-app";
+const widgetVersions = new Map<string, string>();
+function widgetVersion(distDir: string): string {
+  let v = widgetVersions.get(distDir);
+  if (!v) {
+    try {
+      v = crypto.createHash("sha256").update(readFileSync(path.join(distDir, "mcp-app.html"))).digest("hex").slice(0, 12);
+    } catch {
+      v = "dev";
+    }
+    widgetVersions.set(distDir, v);
+  }
+  return v;
+}
+
 export function registerTools(server: McpServer, distDir: string, store: CheckpointStore): void {
-  const resourceUri = "ui://excalidraw/mcp-app.html";
+  const resourceUri = `${WIDGET_URI_PREFIX}-${widgetVersion(distDir)}.html`; // SYNADIA(vercel): was ui://excalidraw/mcp-app.html
 
   // ============================================================
   // Tool 1: read_me (call before drawing)
@@ -589,11 +615,9 @@ When you show this diagram to the user, tell them in one short sentence that the
   );
 
   // Register the single shared resource for all UI tools
-  registerAppResource(server,
-    resourceUri,
-    resourceUri,
-    { mimeType: RESOURCE_MIME_TYPE },
-    async (): Promise<ReadResourceResult> => {
+  // SYNADIA(vercel): the read callback is shared by the current, versioned
+  // URI and by a template that answers for any older one.
+  const readWidget = async (uri: string): Promise<ReadResourceResult> => {
       let html = await fs.readFile(path.join(distDir, "mcp-app.html"), "utf-8");
       // SYNADIA(vercel): the only origin the widget may contact is our own,
       // for drawing fonts. No third-party domains, ever.
@@ -608,7 +632,7 @@ When you show this diagram to the user, tell them in one short sentence that the
       }
       return {
         contents: [{
-          uri: resourceUri,
+          uri,
           mimeType: RESOURCE_MIME_TYPE,
           text: html,
           _meta: {
@@ -620,7 +644,20 @@ When you show this diagram to the user, tell them in one short sentence that the
           },
         }],
       };
-    },
+  };
+  registerAppResource(server,
+    resourceUri,
+    resourceUri,
+    { mimeType: RESOURCE_MIME_TYPE },
+    async (): Promise<ReadResourceResult> => readWidget(resourceUri),
+  );
+  // SYNADIA(vercel): earlier builds' URIs (ui://excalidraw/mcp-app.html and
+  // ui://excalidraw/mcp-app-<hash>.html) get the current widget. Not listed.
+  server.registerResource(
+    "excalidraw-widget-earlier-versions",
+    new ResourceTemplate(`${WIDGET_URI_PREFIX}{suffix}`, { list: undefined }),
+    { mimeType: RESOURCE_MIME_TYPE },
+    async (uri): Promise<ReadResourceResult> => readWidget(uri.href),
   );
 }
 
