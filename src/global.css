@@ -324,3 +324,46 @@ body {
   padding: 1rem;
   color: #dc2626;
 }
+
+/* SYNADIA(vercel): local export menu (src/export-menu.tsx) */
+.export-menu {
+  position: relative;
+}
+.main:has(.export-menu-popover) .toolbar {
+  opacity: 1;
+}
+.export-menu-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+  padding: 4px;
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.export-menu-popover button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #1b1b1f;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.export-menu-popover button:hover {
+  background: #f1f0ff;
+}
+.export-menu-popover small {
+  color: #6b6b73;
+  font-size: 0.7rem;
+}
