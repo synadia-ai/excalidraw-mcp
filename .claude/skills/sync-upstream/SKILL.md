@@ -8,9 +8,9 @@ description: Merge newer excalidraw/excalidraw-mcp upstream into Synadia's `verc
 ## What this repo is
 
 `synadia-ai/excalidraw-mcp` is a fork of `excalidraw/excalidraw-mcp`, deployed on
-Synadia's Vercel account and registered as an MCP connector for staff. Staff draw
-diagrams of customer systems with it, so **diagram content must not reach any
-party other than Anthropic (the MCP host) and Vercel (our vendor).**
+Synadia's Vercel account and registered as an MCP connector. Staff might work
+with agents on internal confidential designs, so **diagram content must not
+reach any party other than the MCP host and this Vercel deployment.**
 
 Branches:
 
