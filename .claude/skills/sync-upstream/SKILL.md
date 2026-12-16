@@ -65,6 +65,7 @@ git diff main...vercel --stat
 | `scripts/build.mjs` | Copies Excalidraw's `dist/prod/fonts` to `dist/excalidraw-assets/fonts`; runs the check | |
 | `scripts/check-egress.mjs` | New | The guard. |
 | `vercel.json` | Rewrite `/excalidraw-assets/:path*` → `/dist/excalidraw-assets/:path*`, plus a cache header | Static font serving. |
+| `package.json` | `pnpm.ignoredBuiltDependencies` | Says on purpose that ext-apps's `prepare` script (its own dev build and husky) and esbuild's `postinstall` (an optional binary check) stay blocked under pnpm 10. Neither is needed, since esbuild finds its binary through its optional platform package. JSON has no comments, so this table is the marker. If upstream adds a dependency whose install script really is needed, list it under `onlyBuiltDependencies` instead, with a reason. |
 | `package.json` | `@modelcontextprotocol/ext-apps` `~1.3.2` | `downloadFile` arrived in 1.1.2. 1.4+ needs `@modelcontextprotocol/sdk` ≥1.29, but `mcp-handler@1.0.x` pins sdk 1.25.2. Revisit when upstream moves to mcp-handler 2 / SDK 2. |
 
 ## Procedure
