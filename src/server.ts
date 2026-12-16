@@ -12,7 +12,7 @@ import type { CheckpointStore } from "./checkpoint-store.js";
 const MAX_INPUT_BYTES = 5 * 1024 * 1024;
 
 // Works both from source (src/server.ts) and compiled (dist/server.js)
-const DIST_DIR = import.meta.filename.endsWith(".ts")
+export const DIST_DIR = import.meta.filename.endsWith(".ts")
   ? path.join(import.meta.dirname, "..", "dist")
   : import.meta.dirname;
 
@@ -398,6 +398,34 @@ Use the Primary Colors from above — they're bright enough on dark backgrounds.
  * Registers all Excalidraw tools and resources on the given McpServer.
  * Shared between local (main.ts) and Vercel (api/mcp.ts) entry points.
  */
+/**
+ * SYNADIA(vercel): where the widget loads Excalidraw's drawing fonts from.
+ *
+ * The widget is a single self-contained HTML file, but the drawing fonts
+ * (~13 MB including the CJK fallback) are served as static files by this
+ * deployment under /excalidraw-assets/. The origin is, in order:
+ *   1. $EXCALIDRAW_ASSET_ORIGIN (e.g. https://excalidraw-mcp.example.com)
+ *   2. the origin of the MCP request currently being served (set by the
+ *      transport entry point via setRequestOrigin)
+ * If neither is known the widget gets an empty CSP and falls back to system
+ * fonts. It never falls back to a third-party CDN: the CSP forbids it.
+ */
+let requestOrigin: string | undefined;
+export function setRequestOrigin(origin: string | undefined): void {
+  requestOrigin = origin;
+}
+function assetOrigin(): string | undefined {
+  const raw = process.env.EXCALIDRAW_ASSET_ORIGIN || requestOrigin;
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.hostname !== "localhost" && u.hostname !== "127.0.0.1") return undefined;
+    return u.origin;
+  } catch {
+    return undefined;
+  }
+}
+
 export function registerTools(server: McpServer, distDir: string, store: CheckpointStore): void {
   const resourceUri = "ui://excalidraw/mcp-app.html";
 
@@ -647,23 +675,24 @@ However, if the user wants to edit something on this diagram "${checkpointId}", 
     },
   );
 
-  // CSP: allow Excalidraw to load fonts from esm.sh
-  const cspMeta = {
-    ui: {
-      csp: {
-        resourceDomains: ["https://esm.sh"],
-        connectDomains: ["https://esm.sh"],
-      },
-    },
-  };
-
   // Register the single shared resource for all UI tools
   registerAppResource(server,
     resourceUri,
     resourceUri,
     { mimeType: RESOURCE_MIME_TYPE },
     async (): Promise<ReadResourceResult> => {
-      const html = await fs.readFile(path.join(distDir, "mcp-app.html"), "utf-8");
+      let html = await fs.readFile(path.join(distDir, "mcp-app.html"), "utf-8");
+      // SYNADIA(vercel): the only origin the widget may contact is our own,
+      // for drawing fonts. No third-party domains, ever.
+      const origin = assetOrigin();
+      const domains = origin ? [origin] : [];
+      if (origin) {
+        const assetPath = JSON.stringify(`${origin}/excalidraw-assets/`);
+        html = html.replace(
+          "<head>",
+          `<head><script>window.EXCALIDRAW_ASSET_PATH=${assetPath};</script>`,
+        );
+      }
       return {
         contents: [{
           uri: resourceUri,
@@ -671,7 +700,7 @@ However, if the user wants to edit something on this diagram "${checkpointId}", 
           text: html,
           _meta: {
             ui: {
-              ...cspMeta.ui,
+              csp: { resourceDomains: domains, connectDomains: domains },
               prefersBorder: true,
               permissions: { clipboardWrite: {} },
             },

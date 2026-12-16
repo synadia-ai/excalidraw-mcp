@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execSync } from "child_process";
-import { renameSync, rmSync } from "fs";
+import { cpSync, renameSync, rmSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -30,6 +30,15 @@ renameSync(
   join(root, "dist", "mcp-app.html"),
 );
 rmSync(join(root, "dist", "src"), { recursive: true, force: true });
+
+// 3b. SYNADIA(vercel): copy Excalidraw's drawing fonts so this deployment can
+//     serve them at /excalidraw-assets/fonts/ (see vercel.json rewrites and
+//     EXCALIDRAW_ASSET_PATH in src/server.ts). Nothing is fetched from a CDN.
+cpSync(
+  join(root, "node_modules", "@excalidraw", "excalidraw", "dist", "prod", "fonts"),
+  join(root, "dist", "excalidraw-assets", "fonts"),
+  { recursive: true },
+);
 
 // 4. Build server types
 run("tsc -p tsconfig.server.json");
