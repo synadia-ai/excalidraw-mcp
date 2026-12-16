@@ -57,7 +57,7 @@ git diff main...vercel --stat
 | `src/global.css` | `@import` of Excalidraw CSS and font `url()`s point into `node_modules` instead of esm.sh; export menu styles appended | Vite inlines them as data: URLs. |
 | `src/stubs/mermaid-to-excalidraw.ts` | New | Stand-in for the mermaid importer. |
 | `src/server.ts` | `assetOrigin()` / `setRequestOrigin()`; resource handler injects `window.EXCALIDRAW_ASSET_PATH` and sets CSP to `[origin]` or `[]`; `export_to_excalidraw` tool removed; one sentence added to `create_view`'s result telling the model about the Export button | Invariants 2 and 3. |
-| `src/server.ts` (widget URI) | `widgetVersion()`; `resourceUri` is `ui://excalidraw/mcp-app-<sha256[:12] of dist/mcp-app.html>.html`; the read callback is shared with an unlisted `ResourceTemplate` (`ui://excalidraw/mcp-app{suffix}`) that serves the current widget for any older URI | Hosts cache UI resources by URI. With upstream's fixed URI, Claude kept showing the old widget after a deploy. Every build now gets a new URI, and diagrams in older chats still render. Generic, so a good one to offer upstream. |
+| `src/server.ts` (widget URI) | `widgetVersion()`; `resourceUri` is `ui://excalidraw/mcp-app-<sha256[:12] of dist/mcp-app.html>.html`; the read callback is shared with an unlisted `ResourceTemplate` (`ui://excalidraw/mcp-app{suffix}`) that serves the current widget for any older URI | Mostly theoretical for Claude. It helps hosts that cache a widget by URI across conversations, and does no harm. Claude doesn't do that: it keeps the connector's tool definitions, and so the widget URI, for the life of a conversation. Tested on 2026-12-16: an existing chat kept the old widget after this shipped, even after a tool refresh, while new chats load the current widget with or without it. Older URIs still resolve, so diagrams in earlier chats render. Generic, so a fair one to offer upstream. |
 | `api/mcp.ts` | Calls `setRequestOrigin(url.origin)` | Fonts are served from whichever host the connector is registered at. |
 | `src/main.ts` | Serves `/excalidraw-assets` and defaults the origin to localhost | Same behaviour for local runs. |
 | `src/mcp-app.tsx` | `ShareButton`/`shareToExcalidraw`/social icons removed; `<ExportMenu>` in the three places they were; `MainMenu` uses default items only | Invariants 3 and 4. |
@@ -102,6 +102,21 @@ git diff main...vercel --stat
 7. Update this table if a patch moved or changed shape.
 8. Push the branch and open a PR **into `vercel`**. Vercel builds a preview.
    Don't push to `vercel` directly.
+
+## Deploys and existing chats
+
+Claude keeps the widget a conversation started with. After a deploy, new chats
+get the new widget, but existing chats keep running the old widget against the
+new server. That's useful, because a deploy doesn't swap the UI out from under
+someone mid-task. It also means the widget/server contract has to stay
+backward-compatible:
+
+- Don't rename or remove the app-only tools the widget calls (`read_checkpoint`,
+  `save_checkpoint`), or change their argument or result shapes incompatibly.
+  Add new tools instead, and keep the old ones until old widgets have aged out.
+- Every widget URI must keep resolving, which the `ResourceTemplate` covers.
+- After a deploy that changes the widget, test in a **new** chat. An existing
+  chat will still show the old one.
 
 ## Rules
 
