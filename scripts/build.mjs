@@ -48,3 +48,7 @@ run('bun build "src/server.ts" --outdir dist --target node');
 run(
   'bun build "src/main.ts" --outfile "dist/index.js" --target node --banner "#!/usr/bin/env node"',
 );
+
+// 6. SYNADIA(vercel): fail the build if anything would make the widget or the
+//    server talk to a third party. See scripts/check-egress.mjs.
+run("node scripts/check-egress.mjs");
