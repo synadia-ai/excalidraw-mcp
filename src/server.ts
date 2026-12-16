@@ -4,7 +4,6 @@ import type { CallToolResult, ReadResourceResult } from "@modelcontextprotocol/s
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { deflateSync } from "node:zlib";
 import { z } from "zod/v4";
 import type { CheckpointStore } from "./checkpoint-store.js";
 
@@ -12,7 +11,7 @@ import type { CheckpointStore } from "./checkpoint-store.js";
 const MAX_INPUT_BYTES = 5 * 1024 * 1024;
 
 // Works both from source (src/server.ts) and compiled (dist/server.js)
-const DIST_DIR = import.meta.filename.endsWith(".ts")
+export const DIST_DIR = import.meta.filename.endsWith(".ts")
   ? path.join(import.meta.dirname, "..", "dist")
   : import.meta.dirname;
 
@@ -398,6 +397,34 @@ Use the Primary Colors from above — they're bright enough on dark backgrounds.
  * Registers all Excalidraw tools and resources on the given McpServer.
  * Shared between local (main.ts) and Vercel (api/mcp.ts) entry points.
  */
+/**
+ * SYNADIA(vercel): where the widget loads Excalidraw's drawing fonts from.
+ *
+ * The widget is a single self-contained HTML file, but the drawing fonts
+ * (~13 MB including the CJK fallback) are served as static files by this
+ * deployment under /excalidraw-assets/. The origin is, in order:
+ *   1. $EXCALIDRAW_ASSET_ORIGIN (e.g. https://excalidraw-mcp.example.com)
+ *   2. the origin of the MCP request currently being served (set by the
+ *      transport entry point via setRequestOrigin)
+ * If neither is known the widget gets an empty CSP and falls back to system
+ * fonts. It never falls back to a third-party CDN: the CSP forbids it.
+ */
+let requestOrigin: string | undefined;
+export function setRequestOrigin(origin: string | undefined): void {
+  requestOrigin = origin;
+}
+function assetOrigin(): string | undefined {
+  const raw = process.env.EXCALIDRAW_ASSET_ORIGIN || requestOrigin;
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.hostname !== "localhost" && u.hostname !== "127.0.0.1") return undefined;
+    return u.origin;
+  } catch {
+    return undefined;
+  }
+}
+
 export function registerTools(server: McpServer, distDir: string, store: CheckpointStore): void {
   const resourceUri = "ui://excalidraw/mcp-app.html";
 
@@ -502,103 +529,17 @@ However, if the user wants to edit something on this diagram "${checkpointId}", 
 2) decide whether you want to make new diagram from scratch OR - use this one as starting checkpoint:
   simply start from the first element [{"type":"restoreCheckpoint","id":"${checkpointId}"}, ...your new elements...]
   this will use same diagram state as the user currently sees, including any manual edits they made in fullscreen, allowing you to add elements on top.
-  To remove elements, use: {"type":"delete","ids":"<id1>,<id2>"}${ratioHint}` }],
+  To remove elements, use: {"type":"delete","ids":"<id1>,<id2>"}${ratioHint}
+
+When you show this diagram to the user, tell them in one short sentence that the widget's Export button (top right, on hover) can download it as PNG, SVG or .excalidraw, or copy it as a PNG; the PNG stays editable in Excalidraw.` }],
         structuredContent: { checkpointId },
       };
     },
   );
 
-  // ============================================================
-  // Tool 3: export_to_excalidraw (server-side proxy for CORS)
-  // Called by widget via app.callServerTool(), not by the model.
-  // ============================================================
-  registerAppTool(server,
-    "export_to_excalidraw",
-    {
-      description: "Upload diagram to excalidraw.com and return shareable URL.",
-      inputSchema: { json: z.string().describe("Serialized Excalidraw JSON") },
-      _meta: { ui: { visibility: ["app"] } },
-    },
-    async ({ json }): Promise<CallToolResult> => {
-      if (json.length > MAX_INPUT_BYTES) {
-        return {
-          content: [{ type: "text", text: `Export data exceeds ${MAX_INPUT_BYTES} byte limit.` }],
-          isError: true,
-        };
-      }
-      try {
-        // --- Excalidraw v2 binary format ---
-        const remappedJson = json;
-        // concatBuffers: [version=1 (4B)] [len₁ (4B)] [data₁] [len₂ (4B)] [data₂] ...
-        const concatBuffers = (...bufs: Uint8Array[]): Uint8Array => {
-          let total = 4; // version header
-          for (const b of bufs) total += 4 + b.length;
-          const out = new Uint8Array(total);
-          const dv = new DataView(out.buffer);
-          dv.setUint32(0, 1); // CONCAT_BUFFERS_VERSION = 1
-          let off = 4;
-          for (const b of bufs) {
-            dv.setUint32(off, b.length);
-            off += 4;
-            out.set(b, off);
-            off += b.length;
-          }
-          return out;
-        };
-        const te = new TextEncoder();
-
-        // 1. Inner payload: concatBuffers(fileMetadata, data)
-        const fileMetadata = te.encode(JSON.stringify({}));
-        const dataBytes = te.encode(remappedJson);
-        const innerPayload = concatBuffers(fileMetadata, dataBytes);
-
-        // 2. Compress inner payload with zlib deflate
-        const compressed = deflateSync(Buffer.from(innerPayload));
-
-        // 3. Generate AES-GCM 128-bit key + encrypt
-        const cryptoKey = await globalThis.crypto.subtle.generateKey(
-          { name: "AES-GCM", length: 128 },
-          true,
-          ["encrypt"],
-        );
-        const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-        const encrypted = await globalThis.crypto.subtle.encrypt(
-          { name: "AES-GCM", iv },
-          cryptoKey,
-          compressed,
-        );
-
-        // 4. Encoding metadata (tells excalidraw.com how to decode)
-        const encodingMeta = te.encode(JSON.stringify({
-          version: 2,
-          compression: "pako@1",
-          encryption: "AES-GCM",
-        }));
-
-        // 5. Outer payload: concatBuffers(encodingMeta, iv, encryptedData)
-        const payload = Buffer.from(concatBuffers(encodingMeta, iv, new Uint8Array(encrypted)));
-
-        // 5. Upload to excalidraw backend
-        const res = await fetch("https://json.excalidraw.com/api/v2/post/", {
-          method: "POST",
-          body: payload,
-        });
-        if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
-        const { id } = (await res.json()) as { id: string };
-
-        // 6. Export key as base64url string
-        const jwk = await globalThis.crypto.subtle.exportKey("jwk", cryptoKey);
-        const url = `https://excalidraw.com/#json=${id},${jwk.k}`;
-
-        return { content: [{ type: "text", text: url }] };
-      } catch (err) {
-        return {
-          content: [{ type: "text", text: `Export failed: ${(err as Error).message}` }],
-          isError: true,
-        };
-      }
-    },
-  );
+  // SYNADIA(vercel): upstream's Tool 3, export_to_excalidraw, is removed. It
+  // uploaded the (encrypted) diagram to json.excalidraw.com. The widget now
+  // exports locally instead — see src/export-menu.tsx.
 
   // ============================================================
   // Tool 4: save_checkpoint (private — widget only, for user edits)
@@ -647,23 +588,24 @@ However, if the user wants to edit something on this diagram "${checkpointId}", 
     },
   );
 
-  // CSP: allow Excalidraw to load fonts from esm.sh
-  const cspMeta = {
-    ui: {
-      csp: {
-        resourceDomains: ["https://esm.sh"],
-        connectDomains: ["https://esm.sh"],
-      },
-    },
-  };
-
   // Register the single shared resource for all UI tools
   registerAppResource(server,
     resourceUri,
     resourceUri,
     { mimeType: RESOURCE_MIME_TYPE },
     async (): Promise<ReadResourceResult> => {
-      const html = await fs.readFile(path.join(distDir, "mcp-app.html"), "utf-8");
+      let html = await fs.readFile(path.join(distDir, "mcp-app.html"), "utf-8");
+      // SYNADIA(vercel): the only origin the widget may contact is our own,
+      // for drawing fonts. No third-party domains, ever.
+      const origin = assetOrigin();
+      const domains = origin ? [origin] : [];
+      if (origin) {
+        const assetPath = JSON.stringify(`${origin}/excalidraw-assets/`);
+        html = html.replace(
+          "<head>",
+          `<head><script>window.EXCALIDRAW_ASSET_PATH=${assetPath};</script>`,
+        );
+      }
       return {
         contents: [{
           uri: resourceUri,
@@ -671,7 +613,7 @@ However, if the user wants to edit something on this diagram "${checkpointId}", 
           text: html,
           _meta: {
             ui: {
-              ...cspMeta.ui,
+              csp: { resourceDomains: domains, connectDomains: domains },
               prefersBorder: true,
               permissions: { clipboardWrite: {} },
             },

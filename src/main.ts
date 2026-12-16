@@ -9,9 +9,11 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import cors from "cors";
+import express from "express";
 import type { Request, Response } from "express";
+import path from "node:path";
 import { FileCheckpointStore } from "./checkpoint-store.js";
-import { createServer } from "./server.js";
+import { createServer, DIST_DIR } from "./server.js";
 
 /**
  * Starts an MCP server with Streamable HTTP transport in stateless mode.
@@ -25,6 +27,9 @@ export async function startStreamableHTTPServer(
 
   const app = createMcpExpressApp({ host: "0.0.0.0" });
   app.use(cors());
+  // SYNADIA(vercel): serve Excalidraw drawing fonts locally too.
+  app.use("/excalidraw-assets", express.static(path.join(DIST_DIR, "excalidraw-assets"), { immutable: true, maxAge: "1y" }));
+  process.env.EXCALIDRAW_ASSET_ORIGIN ??= `http://localhost:${port}`;
 
   app.all("/mcp", async (req: Request, res: Response) => {
     const server = createServer();

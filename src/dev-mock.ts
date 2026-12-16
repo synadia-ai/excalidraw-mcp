@@ -66,11 +66,26 @@ export function createMockApp(): MockAppControls {
       if (name === "save_checkpoint") {
         return { content: [], isError: false };
       }
-      if (name === "export_to_excalidraw") {
-        // Return a mock URL
-        return { content: [{ type: "text", text: "https://excalidraw.com/#mock-dev" }], isError: false };
-      }
       return { content: [], isError: false };
+    },
+
+    getHostCapabilities() {
+      return { downloadFile: {}, serverTools: {}, openLinks: {} };
+    },
+
+    async downloadFile(params: any) {
+      console.log("[mock] downloadFile", params);
+      for (const c of params.contents ?? []) {
+        const r = c.resource;
+        const blob = r.blob
+          ? new Blob([Uint8Array.from(atob(r.blob), (ch) => ch.charCodeAt(0))], { type: r.mimeType })
+          : new Blob([r.text], { type: r.mimeType });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = r.uri.split("/").pop();
+        a.click();
+      }
+      return {};
     },
 
     getHostContext() {

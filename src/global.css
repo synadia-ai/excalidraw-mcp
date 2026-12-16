@@ -1,10 +1,13 @@
-/* Load Excalidraw component CSS from CDN (avoids inlining ~200KB) */
-@import url("https://esm.sh/@excalidraw/excalidraw@0.18.0/dist/prod/index.css");
+/* SYNADIA(vercel): everything is bundled into the single-file HTML — no CDN.
+   Excalidraw's component CSS and UI fonts come from node_modules and are inlined
+   by vite (see assetsInlineLimit in vite.config.ts). Drawing fonts used inside
+   diagrams are served from this deployment via window.EXCALIDRAW_ASSET_PATH,
+   which the server injects into the HTML at resource-read time. */
+@import "@excalidraw/excalidraw/index.css";
 
-/* Load Excalidraw's hand-drawn font from CDN (Excalifont = v0.18 default) */
 @font-face {
   font-family: "Excalifont";
-  src: url("https://esm.sh/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2") format("woff2");
+  src: url("../node_modules/@excalidraw/excalidraw/dist/prod/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2") format("woff2");
   font-display: swap;
 }
 
@@ -13,19 +16,19 @@
    recalculation pass that corrupts text dimensions on first open. */
 @font-face {
   font-family: "Assistant";
-  src: url("https://esm.sh/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Assistant/Assistant-Regular.woff2") format("woff2");
+  src: url("../node_modules/@excalidraw/excalidraw/dist/prod/fonts/Assistant/Assistant-Regular.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: "Assistant";
-  src: url("https://esm.sh/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Assistant/Assistant-Medium.woff2") format("woff2");
+  src: url("../node_modules/@excalidraw/excalidraw/dist/prod/fonts/Assistant/Assistant-Medium.woff2") format("woff2");
   font-weight: 500;
   font-display: swap;
 }
 @font-face {
   font-family: "Assistant";
-  src: url("https://esm.sh/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Assistant/Assistant-Bold.woff2") format("woff2");
+  src: url("../node_modules/@excalidraw/excalidraw/dist/prod/fonts/Assistant/Assistant-Bold.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
@@ -320,4 +323,47 @@ body {
 .error {
   padding: 1rem;
   color: #dc2626;
+}
+
+/* SYNADIA(vercel): local export menu (src/export-menu.tsx) */
+.export-menu {
+  position: relative;
+}
+.main:has(.export-menu-popover) .toolbar {
+  opacity: 1;
+}
+.export-menu-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+  padding: 4px;
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.export-menu-popover button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #1b1b1f;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.export-menu-popover button:hover {
+  background: #f1f0ff;
+}
+.export-menu-popover small {
+  color: #6b6b73;
+  font-size: 0.7rem;
 }
