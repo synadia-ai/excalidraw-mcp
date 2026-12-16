@@ -57,6 +57,7 @@ git diff main...vercel --stat
 | `src/global.css` | `@import` of Excalidraw CSS and font `url()`s point into `node_modules` instead of esm.sh; export menu styles appended | Vite inlines them as data: URLs. |
 | `src/stubs/mermaid-to-excalidraw.ts` | New | Stand-in for the mermaid importer. |
 | `src/server.ts` | `assetOrigin()` / `setRequestOrigin()`; resource handler injects `window.EXCALIDRAW_ASSET_PATH` and sets CSP to `[origin]` or `[]`; `export_to_excalidraw` tool removed; one sentence added to `create_view`'s result telling the model about the Export button | Invariants 2 and 3. |
+| `src/server.ts` (widget URI) | `widgetVersion()`; `resourceUri` is `ui://excalidraw/mcp-app-<sha256[:12] of dist/mcp-app.html>.html`; the read callback is shared with an unlisted `ResourceTemplate` (`ui://excalidraw/mcp-app{suffix}`) that serves the current widget for any older URI | Hosts cache UI resources by URI. With upstream's fixed URI, Claude kept showing the old widget after a deploy. Every build now gets a new URI, and diagrams in older chats still render. Generic, so a good one to offer upstream. |
 | `api/mcp.ts` | Calls `setRequestOrigin(url.origin)` | Fonts are served from whichever host the connector is registered at. |
 | `src/main.ts` | Serves `/excalidraw-assets` and defaults the origin to localhost | Same behaviour for local runs. |
 | `src/mcp-app.tsx` | `ShareButton`/`shareToExcalidraw`/social icons removed; `<ExportMenu>` in the three places they were; `MainMenu` uses default items only | Invariants 3 and 4. |
